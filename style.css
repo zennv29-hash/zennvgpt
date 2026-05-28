@@ -1,284 +1,117 @@
-/* RESET & BASE STYLES */
-* {
-    box-sizing: border-box;
-    margin: 0;
-    padding: 0;
+// Konfigurasi Model OpenAI GPT
+const MODEL_NAME = "gpt-4o-mini"; 
+let conversationHistory = [];
+
+// API KEY MILIKMU SUDAH SAYA PASANG LANGSUNG DI BAWAH INI:
+const OPENAI_API_KEY = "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";
+
+// Menangani ketukan tombol Enter untuk kirim chat
+function handleKeyPress(event) {
+    if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        sendMessage();
+    }
 }
 
-body {
-    background-color: #111827;
-    color: #f3f4f6;
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    height: 100vh;
-    display: flex;
-    flex-content: space-between;
-    flex-direction: column;
-    overflow: hidden;
+// Fungsi mengirim pesan ke server OpenAI
+async function sendMessage() {
+    const inputEl = document.getElementById("userInput");
+    const messageText = inputEl.value.trim();
+
+    if (!messageText) return;
+
+    // Tampilkan pesan user di layar
+    appendMessage("user", messageText);
+    inputEl.value = ""; 
+    
+    // Simpan pesan ke log riwayat percakapan
+    conversationHistory.push({ role: "user", content: messageText });
+
+    // Munculkan tulisan loading berpikir
+    const loader = document.getElementById("typingIndicator");
+    loader.classList.remove("hidden");
+    scrollChatToBottom();
+
+    try {
+        // Melakukan request HTTP POST langsung ke API OpenAI resmi
+        const response = await fetch("https://api.openai.com/v1/chat/completions", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${OPENAI_API_KEY}`
+            },
+            body: JSON.stringify({
+                model: MODEL_NAME,
+                messages: conversationHistory,
+                temperature: 0.7
+            })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+            throw new Error(data.error ? data.error.message : "Gagal terhubung ke OpenAI.");
+        }
+
+        const aiReply = data.choices[0].message.content;
+        
+        // Cetak jawaban AI di layar
+        appendMessage("assistant", aiReply);
+        conversationHistory.push({ role: "assistant", content: aiReply });
+
+    } catch (error) {
+        console.error(error);
+        appendMessage("system", `System Error: ${error.message}`);
+    } finally {
+        // Sembunyikan kembali status loading
+        loader.classList.add("hidden");
+        scrollChatToBottom();
+    }
 }
 
-/* HEADER STYLE */
-.app-header {
-    background-color: #1f2937;
-    border-bottom: 1px solid #374151;
-    padding: 15px 20px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 15px;
-    box-shadow: 0 4px 6px -1px rgba(0,0,0,0.3);
+// Fungsi pencetak balon chat di UI
+function appendMessage(sender, text) {
+    const chatBox = document.getElementById("chatBox");
+    const msgWrapper = document.createElement("div");
+    msgWrapper.className = `message-wrapper ${sender}`;
+
+    let icon = "fa-robot";
+    if(sender === "user") icon = "fa-user";
+    if(sender === "system") icon = "fa-triangle-exclamation";
+
+    const avatarHtml = `<div class="avatar"><i class="fa-solid ${icon}"></i></div>`;
+    
+    // Render teks format Markdown/Kode otomatis menggunakan marked.js jika dari AI
+    const contentHtml = (sender === "assistant") 
+        ? marked.parse(text) 
+        : `<p>${text.replace(/\n/g, '<br>')}</p>`;
+
+    msgWrapper.innerHTML = `
+        ${avatarHtml}
+        <div class="message-bubble">
+            ${contentHtml}
+        </div>
+    `;
+
+    chatBox.appendChild(msgWrapper);
+    scrollChatToBottom();
 }
 
-.header-left {
-    display: flex;
-    align-items: center;
-    gap: 12px;
+function scrollChatToBottom() {
+    const chatBox = document.getElementById("chatBox");
+    chatBox.scrollTop = chatBox.scrollHeight;
 }
 
-.logo-icon {
-    background-color: #2563eb;
-    color: white;
-    padding: 10px;
-    border-radius: 10px;
-    font-size: 1.2rem;
-}
-
-.brand-info h1 {
-    font-size: 1.1rem;
-    font-weight: 700;
-}
-
-.status-online {
-    font-size: 0.75rem;
-    color: #4ade80;
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    margin-top: 2px;
-}
-
-.dot {
-    width: 8px;
-    height: 8px;
-    background-color: #4ade80;
-    border-radius: 50%;
-    display: inline-block;
-    animation: pulse 1.5s infinite;
-}
-
-.header-right {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-}
-
-#apiKeyInput {
-    background-color: #374151;
-    border: 1px solid #4b5563;
-    color: white;
-    padding: 8px 12px;
-    border-radius: 8px;
-    outline: none;
-    width: 220px;
-    transition: border 0.3s;
-}
-
-#apiKeyInput:focus {
-    border-color: #2563eb;
-}
-
-#saveKeyBtn {
-    background-color: #2563eb;
-    color: white;
-    border: none;
-    padding: 8px 15px;
-    border-radius: 8px;
-    cursor: pointer;
-    font-weight: 600;
-    transition: background 0.2s;
-}
-
-#saveKeyBtn:hover {
-    background-color: #1d4ed8;
-}
-
-#clearChatBtn {
-    background-color: #374151;
-    color: white;
-    border: none;
-    padding: 8px 12px;
-    border-radius: 8px;
-    cursor: pointer;
-    transition: background 0.2s;
-}
-
-#clearChatBtn:hover {
-    background-color: #dc2626;
-}
-
-/* CHAT CONTAINER */
-.chat-container {
-    flex: 1;
-    overflow-y: auto;
-    padding: 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
-}
-
-/* SCROLLBAR CUSTOM */
-.chat-container::-webkit-scrollbar { width: 6px; }
-.chat-container::-webkit-scrollbar-track { background: #111827; }
-.chat-container::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 3px; }
-
-/* MESSAGE BUBBLES */
-.message-wrapper {
-    display: flex;
-    gap: 12px;
-    max-width: 800px;
-    width: 100%;
-    margin: 0 auto;
-}
-
-.message-wrapper.user {
-    justify-content: flex-end;
-}
-
-.avatar {
-    width: 38px;
-    height: 38px;
-    border-radius: 50%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: white;
-    flex-shrink: 0;
-}
-
-.assistant .avatar { background-color: #2563eb; }
-.user .avatar { background-color: #4b5563; order: 2; }
-.system .avatar { background-color: #dc2626; }
-
-.message-bubble {
-    padding: 12px 16px;
-    border-radius: 16px;
-    font-size: 0.95rem;
-    line-height: 1.5;
-    max-width: 80%;
-}
-
-.assistant .message-bubble {
-    background-color: #1f2937;
-    border: 1px solid #374151;
-    border-top-left-radius: 0;
-}
-
-.user .message-bubble {
-    background-color: #2563eb;
-    border-top-right-radius: 0;
-    order: 1;
-}
-
-.system .message-bubble {
-    background-color: rgba(220, 38, 38, 0.2);
-    border: 1px solid #dc2626;
-    color: #fca5a5;
-    border-top-left-radius: 0;
-}
-
-/* FORMATTING INSIDE AI BUBBLE */
-.message-bubble p { margin-bottom: 8px; }
-.message-bubble p:last-child { margin-bottom: 0; }
-.message-bubble pre {
-    background-color: #030712;
-    padding: 12px;
-    border-radius: 8px;
-    overflow-x: auto;
-    margin: 10px 0;
-}
-.message-bubble code { font-family: Courier, monospace; color: #e5e7eb; }
-
-/* TYPING INDICATOR */
-.typing-indicator {
-    max-width: 800px;
-    width: 100%;
-    margin: 0 auto;
-    padding: 0 20px 10px 20px;
-    font-size: 0.85rem;
-    color: #9ca3af;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-
-.animate-spin {
-    animation: spin 1s linear infinite;
-}
-
-/* FOOTER INPUT */
-.app-footer {
-    background-color: #1f2937;
-    border-top: 1px solid #374151;
-    padding: 15px 20px;
-}
-
-.input-wrapper {
-    max-width: 800px;
-    margin: 0 auto;
-    display: flex;
-    gap: 10px;
-    background-color: #374151;
-    padding: 8px 12px;
-    border-radius: 12px;
-    border: 1px solid #4b5563;
-}
-
-.input-wrapper:focus-within {
-    border-color: #2563eb;
-}
-
-#userInput {
-    flex: 1;
-    background: none;
-    border: none;
-    color: white;
-    resize: none;
-    outline: none;
-    font-family: inherit;
-    font-size: 0.95rem;
-    padding-top: 4px;
-}
-
-#sendBtn {
-    background-color: #2563eb;
-    color: white;
-    border: none;
-    width: 40px;
-    height: 40px;
-    border-radius: 10px;
-    cursor: pointer;
-    transition: background 0.2s;
-}
-
-#sendBtn:hover {
-    background-color: #1d4ed8;
-}
-
-/* UTILITY CLASSES & ANIMATIONS */
-.hidden { display: none !important; }
-
-@keyframes pulse {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.4; }
-}
-@keyframes spin {
-    from { transform: rotate(0deg); }
-    to { transform: rotate(360deg); }
-}
-
-/* RESPONSIVE DESIGN */
-@media (max-width: 600px) {
-    .app-header { flex-direction: column; align-items: flex-start; }
-    .header-right { width: 100%; justify-content: space-between; }
-    #apiKeyInput { flex: 1; }
+// Fungsi hapus riwayat layar chat
+function clearChat() {
+    if (confirm("Hapus seluruh obrolan saat ini?")) {
+        conversationHistory = [];
+        const chatBox = document.getElementById("chatBox");
+        chatBox.innerHTML = `
+            <div class="message-wrapper assistant">
+                <div class="avatar"><i class="fa-solid fa-robot"></i></div>
+                <div class="message-bubble"><p>Chat dibersihkan. Ada lagi yang bisa saya bantu?</p></div>
+            </div>
+        `;
+    }
 }
